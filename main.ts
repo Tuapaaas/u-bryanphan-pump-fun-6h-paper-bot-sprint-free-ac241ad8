@@ -4,8 +4,10 @@
 // types, zero dependencies). The wire is owned by the vendored shim: it reads
 // one JSON line at a time from stdin — a hello, then one batch per slot, then
 // a done — and writes exactly one reply per batch on stdout. This file only
-// wires the strategy into that loop and logs a little to stderr, because
-// stdout carries replies and nothing else may touch it.
+// wires the strategy into that loop. Nothing here writes per-batch diagnostics:
+// the harness caps a run's total stderr at 1 MiB and fails the run on a
+// protocol violation past it, so only the one-line hello and done summaries
+// below may touch stderr; stdout carries replies and nothing else may touch it.
 //
 // The strategy itself lives in strategy.ts: it tracks each mint's bonding
 // curve progress from its reserves, enters early while buy pressure is rising
@@ -33,19 +35,11 @@ await runBot({
   },
 
   onBatch(state, batch) {
+    // No per-batch logging: the harness caps the run's total stderr at 1 MiB
+    // and fails the run as a protocol violation past it, so only the hello
+    // and done summaries below may write to stderr.
     batchesAnswered++;
-    const orders = strategy.decide(state, batch);
-    if (orders.length > 0) {
-      console.error(
-        `[bot] batch ${batch.seq} slot ${batch.slot}: ${orders.length} orders ` +
-          `(${orders.filter((o) => o.side === 'buy').length} buys, ` +
-          `${orders.filter((o) => o.side === 'sell').length} sells), ` +
-          `${state.positions.size} open positions, ` +
-          `${state.curves.size} curves seen, ` +
-          `cash ${state.cash} lamports`,
-      );
-    }
-    return orders;
+    return strategy.decide(state, batch);
   },
 
   onDone(state, done) {
